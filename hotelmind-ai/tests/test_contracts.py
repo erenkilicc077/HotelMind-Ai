@@ -23,6 +23,9 @@ from hotelmind.schemas import BookingFeatures, EXAMPLE_BOOKING
     {'stays_in_week_nights':0,'stays_in_weekend_nights':0},
     {'arrival_date_month':'string'}, {'customer_type':'Transient-party'},
     {'adr':float('nan')},{'lead_time':1.5},{'adults':-1},{'reservation_status':'Canceled'},
+    # Same strictness as the browser engine: no strings, booleans or implausible magnitudes.
+    {'adults':True},{'lead_time':'130'},{'adr':'115.5'},{'lead_time':10**12},{'adr':10**6},
+    {'reserved_room_type':'P'},
 ])
 def test_invalid_schema_rejects(changes):
     with pytest.raises(ValidationError):BookingFeatures(**{**EXAMPLE_BOOKING,**changes})
@@ -81,3 +84,22 @@ console.log(JSON.stringify(bookings.map(b=>predictBooking(model,b))));
         total=other['base_value']+other['sum_contributions']
         if other['unit']=='log_odds':total=1/(1+np.exp(-total))
         assert abs(total-py[i])<1e-5
+
+
+def test_thresholds_and_limits_have_one_source():
+    from hotelmind.config import NUMERIC_LIMITS, THRESHOLDS
+    with TestClient(app) as client:
+        health=client.get('/health').json()
+    assert health['thresholds']==THRESHOLDS and health['numeric_limits']==NUMERIC_LIMITS
+    BookingFeatures(**{**EXAMPLE_BOOKING,**NUMERIC_LIMITS})  # bounds are inclusive
+
+
+def test_launcher_keeps_its_port_reserved():
+    from hotelmind.launcher import bind_free_port
+    sock,port=bind_free_port(18765)
+    try:
+        other,other_port=bind_free_port(port)
+        other.close()
+        assert other_port!=port
+    finally:
+        sock.close()

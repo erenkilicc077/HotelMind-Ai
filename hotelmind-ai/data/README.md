@@ -9,6 +9,6 @@
 
 Third-party data is attributed to its original authors and remains subject to source terms. The MIT license of HotelMind applies to its original code, not a new license grant over the dataset.
 
-The release ZIP includes `raw/hotel_bookings.csv` for reproduction; it is excluded from Git. Run `scripts/download_data.py` to retrieve and checksum the same file. `demo/` is reserved for synthetic testing and must not be used to support real-customer performance claims.
+The repository and the release ZIP include `raw/hotel_bookings.csv` for reproduction. Run `scripts/download_data.py` to retrieve and checksum the same file. `demo/` is reserved for synthetic testing and must not be used to support real-customer performance claims.
 
 Filtering excludes rows with no guests, no nights, or a negative ADR. Four missing child counts remain eligible and are imputed inside fitted training pipelines. Obvious post-outcome fields and personal identifiers are not model inputs. History features and ADR may still reflect extraction-time snapshots; consult the methodological limitations.

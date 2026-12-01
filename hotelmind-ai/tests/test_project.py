@@ -65,3 +65,23 @@ def test_invalid_booking_is_rejected(tmp_path, monkeypatch):
         booking = {**EXAMPLE_BOOKING, "lead_time": -10}
         response = client.post("/predict", json=booking)
         assert response.status_code == 422
+
+
+def test_retrained_model_is_reloaded(tmp_path, monkeypatch):
+    import os
+    import joblib
+    from hotelmind.api import require_model
+    csv_file = tmp_path / "demo.csv"
+    generate_demo_data(csv_file, rows=300)
+    train_and_evaluate(csv_file, tmp_path, candidates=("logistic_regression",))
+    path = tmp_path / "cancellation_pipeline.joblib"
+    monkeypatch.setenv("HOTELMIND_MODEL_PATH", str(path))
+    load_model.cache_clear()
+    first = require_model()
+    model = joblib.load(path)
+    model._hotelmind_name = "retrained"
+    joblib.dump(model, path)
+    stat = path.stat()
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    assert require_model() is not first
+    assert require_model()._hotelmind_name == "retrained"

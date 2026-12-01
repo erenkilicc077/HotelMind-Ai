@@ -24,3 +24,5 @@ export function toCSV(header, rows) {
   const encode = value => { const s = String(value ?? ''); return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s; };
   return [header, ...rows].map(row => row.map(encode).join(',')).join('\r\n') + '\r\n';
 }
+/** Strict non-negative decimal for CSV cells; Number() would also accept '0x10', '1e3' or ''. */
+export function parseCsvNumber(text) { return /^\d+(\.\d+)?$/.test(text) ? Number(text) : NaN; }

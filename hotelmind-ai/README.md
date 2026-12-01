@@ -10,7 +10,7 @@ HotelMind learns from historical bookings, compares four classification algorith
 2. Open the `hotelmind-ai` folder and double-click **`RUN_HOTELMIND.cmd`**.
 3. Keep the terminal open. The dashboard opens automatically.
 
-Requires **Python 3.12**. The first run installs the tested package versions. PowerShell activation and execution-policy changes are not needed. The release ZIP includes the trained model, reports, and source dataset; the Git repository excludes raw data and executable model artifacts.
+Requires **Python 3.12**. The first run installs the tested package versions. PowerShell activation and execution-policy changes are not needed. The repository and the release ZIP include the trained model (`models/cancellation_pipeline.joblib`), reports and the verified source dataset (`data/raw/hotel_bookings.csv`), so the dashboard starts without retraining. Python caches and build metadata are excluded via `.gitignore`.
 
 Manual setup:
 

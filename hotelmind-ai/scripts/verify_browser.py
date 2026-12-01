@@ -13,7 +13,7 @@ from hotelmind.schemas import EXAMPLE_BOOKING
 
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--data',default='data/raw/hotel_bookings.csv');args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--data',default=str(PROJECT_ROOT/'data'/'raw'/'hotel_bookings.csv'));args=p.parse_args()
     model=joblib.load(MODEL_PATH)
     data=load_training_data(args.data)[FEATURE_COLUMNS].dropna().sample(30,random_state=17)
     bookings=[EXAMPLE_BOOKING]+json.loads(data.to_json(orient='records'))

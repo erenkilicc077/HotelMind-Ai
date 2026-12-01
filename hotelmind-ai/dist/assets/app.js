@@ -1,4 +1,4 @@
-import { parseCSV, toCSV } from './csv.js';
+import { parseCSV, parseCsvNumber, toCSV } from './csv.js';
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const nf = new Intl.NumberFormat('tr-TR');
@@ -16,7 +16,7 @@ const options = {
   meal: [['BB', 'Oda + kahvaltı (BB)'], ['HB', 'Yarım pansiyon (HB)'], ['FB', 'Tam pansiyon (FB)'], ['SC', 'Yalnız oda (SC)'], ['Undefined', 'Belirtilmemiş']],
   market_segment: [['Online TA', 'Online seyahat acentesi'], ['Offline TA/TO', 'Acente / tur operatörü'], ['Direct', 'Doğrudan rezervasyon'], ['Groups', 'Grup rezervasyonu'], ['Corporate', 'Kurumsal'], ['Complementary', 'Ücretsiz / ağırlama'], ['Aviation', 'Havayolu'], ['Undefined', 'Belirtilmemiş']],
   distribution_channel: [['TA/TO', 'Acente / tur operatörü'], ['Direct', 'Doğrudan'], ['Corporate', 'Kurumsal'], ['GDS', 'Global dağıtım sistemi'], ['Undefined', 'Belirtilmemiş']],
-  reserved_room_type: [...'ABCDEFGHLP'].map(c => [c, `Kategori ${c}`]),
+  reserved_room_type: [...'ABCDEFGHL'].map(c => [c, `Kategori ${c}`]),
   deposit_type: [['No Deposit', 'Depozito yok'], ['Non Refund', 'İade edilmez'], ['Refundable', 'İade edilebilir']],
   customer_type: [['Transient', 'Bireysel'], ['Transient-Party', 'Bağlantılı bireysel'], ['Contract', 'Sözleşmeli'], ['Group', 'Grup']],
 };
@@ -29,6 +29,16 @@ const presets = {
 };
 let report, summary, latest, busy = false, allContributions = false, history = [], csvBookings = [], csvResults = [];
 let worker, rpcSequence = 0, ready = false;
+// Thresholds and input limits come from the server (/health) or model.json, never hard-coded here.
+let contract = { thresholds: { low_risk_upper: 0.30, high_risk_lower: 0.65, decision: 0.50 }, numeric_limits: null };
+const thresholdText = value => `%${dec(Number(value) * 100, 0)}`;
+function applyContract(next) {
+  contract = { thresholds: { ...contract.thresholds, ...(next?.thresholds || {}) }, numeric_limits: next?.numeric_limits || contract.numeric_limits };
+  $$('[data-threshold="low"]').forEach(n => { n.textContent = thresholdText(contract.thresholds.low_risk_upper); });
+  $$('[data-threshold="high"]').forEach(n => { n.textContent = thresholdText(contract.thresholds.high_risk_lower); });
+  if (contract.numeric_limits) for (const [f, max] of Object.entries(contract.numeric_limits)) document.getElementById(f)?.setAttribute('max', String(max));
+}
+
 const pending = new Map();
 const api = document.body.dataset.runtime === 'api';
 const mobileViewport = matchMedia('(max-width: 700px)');
@@ -68,7 +78,11 @@ async function predict(booking) {
   return jsonFetch('/predict', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(booking) });
 }
 function localValidate(b) {
-  for (const f of numbers) if (!Number.isFinite(b[f]) || b[f] < 0 || (f !== 'adr' && !Number.isInteger(b[f]))) throw Error(`${f}: negatif olmayan geçerli bir sayı girin.`);
+  for (const f of numbers) {
+    if (!Number.isFinite(b[f]) || b[f] < 0 || (f !== 'adr' && !Number.isInteger(b[f]))) throw Error(`${f}: negatif olmayan geçerli bir sayı girin.`);
+    const max = contract.numeric_limits?.[f];
+    if (max !== undefined && b[f] > max) throw Error(`${f}: en fazla ${max} olabilir.`);
+  }
   for (const [f, opts] of Object.entries(options)) if (!opts.some(([v]) => v === b[f])) throw Error(`${f}: geçerli bir kategori seçin.`);
   if (b.adults + b.children + b.babies < 1) throw Error('En az bir misafir olmalı.');
   if (b.stays_in_week_nights + b.stays_in_weekend_nights < 1) throw Error('En az bir gece konaklama olmalı.');
@@ -98,7 +112,7 @@ function renderResult(record) {
   $('#gauge-fill').style.strokeDashoffset = String(496.372 * (1 - p)); $('#gauge-fill').style.stroke = colors[r.risk_level];
   $('#risk-badge').textContent = risks[r.risk_level]; $('#risk-badge').className = `risk-badge ${r.risk_level.toLowerCase()}`;
   $('#model-pill').textContent = names[r.model_name] || 'Eğitilmiş model';
-  $('#result-description').textContent = `${r.predicted_cancellation ? 'İptal yönünde sınıflandırıldı.' : 'İptal beklenmiyor yönünde sınıflandırıldı.'} Sınıf eşiği: %50.`;
+  $('#result-description').textContent = `${r.predicted_cancellation ? 'İptal yönünde sınıflandırıldı.' : 'İptal beklenmiyor yönünde sınıflandırıldı.'} Sınıf eşiği: ${thresholdText(contract.thresholds.decision)}.`;
   $('#inference-label').textContent = record.automatic ? 'Örnek rezervasyon · gerçek model' : 'Model tahmini tamamlandı';
   $('#download-result').disabled = false; $('#stale-notice').hidden = true; $('#result-card').classList.remove('stale');
   $('#result-card').setAttribute('aria-busy', 'false'); renderExplanation(r.explanation);
@@ -186,18 +200,19 @@ function lineChart(points, calibration = false) {
   return `<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${calibration ? 'Test verisinde olasılık kalibrasyonu; kesikli çizgi ideal uyum' : 'Test verisi ROC eğrisi'}">${lines}<path d="M ${left} ${bottom} L ${right} ${top}" stroke="#b5bfd8" stroke-width="1" stroke-dasharray="4 4" fill="none"/>${!calibration ? `<path d="${path} L ${right} ${bottom} Z" fill="#ebefff" opacity=".65"/>` : ''}<path d="${path}" stroke="#6575d6" stroke-width="2.4" fill="none"/>${calibration ? xy.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="#7888e4"/>`).join('') : ''}</svg>`;
 }
 function renderModels() {
-  const m = report.holdout_test_metrics;
+  const m = report.holdout_test_metrics, reportThreshold = thresholdText(report.decision_threshold ?? 0.5);
+  $$('[data-report-threshold]').forEach(n => { n.textContent = reportThreshold; });
   $('#models-table-body').innerHTML = Object.entries(report.validation_metrics).sort((a, b) => b[1].pr_auc - a[1].pr_auc).map(([key, r]) => `<tr class="${key === report.selected_model ? 'selected' : ''}"><td><div class="model-name-cell"><div><strong>${names[key] || esc(key)}</strong><small>${descriptions[key] || ''}</small></div>${key === report.selected_model ? '<span class="winner-label">SEÇİLEN</span>' : ''}</div></td><td>${dec(r.pr_auc, 4)}</td><td>${dec(r.roc_auc, 4)}</td><td>${dec(r.f1_at_0_50, 4)}</td><td>${dec(r.brier_score, 4)}</td><td>${dec(report.training_seconds[key], 1)} sn</td></tr>`).join('');
   $('#split-strip').innerHTML = [['train', 'Eğitim'], ['validation', 'Doğrulama'], ['test', 'Test']].map(([key, label]) => { const dates = report.split_dates[key]; return `<div class="split-block"><strong>${nf.format(report.split_counts[key])}</strong><span>${label} · ${pct(report.split_counts[key] / report.rows_after_filtering)}</span><small>${dates ? `${dates[0]} — ${dates[1]}` : 'Sentetik sıra'}</small></div>`; }).join('');
   $('#test-range').textContent = `${names[report.selected_model]} · ${nf.format(report.split_counts.test)} rezervasyon · ${report.split_dates.test?.join(' — ') || 'Sentetik veri'}`;
   $('#test-stats').innerHTML = [
     ['ROC-AUC', dec(m.roc_auc, 3), 'Sıralama performansı'], ['Average Precision', dec(m.pr_auc, 3), 'Testteki iptal oranı: ' + pct(report.split_class_rates.test)],
-    ['Precision @ %50', pct(m.precision_at_0_50), 'İptal denenlerin ne kadarı iptal etti?'], ['Recall @ %50', pct(m.recall_at_0_50), 'Gerçek iptallerin ne kadarı yakalandı?'],
+    [`Precision @ ${reportThreshold}`, pct(m.precision_at_0_50), 'İptal denenlerin ne kadarı iptal etti?'], [`Recall @ ${reportThreshold}`, pct(m.recall_at_0_50), 'Gerçek iptallerin ne kadarı yakalandı?'],
   ].map(([label, value, note]) => `<div class="test-stat"><span>${label}</span><strong>${value}</strong><p>${note}</p></div>`).join('');
   $('#roc-chart').innerHTML = lineChart(report.holdout_curves.roc); $('#calibration-chart').innerHTML = lineChart(report.holdout_curves.calibration, true);
   const c = report.holdout_curves.confusion_matrix;
   $('#confusion-matrix').innerHTML = `<span>Gerçek ↓<br>Tahmin →</span><span>İptal değil</span><span>İptal</span><span>İptal değil</span><div class="cm-value correct"><strong>${nf.format(c[0][0])}</strong><small>Doğru negatif</small></div><div class="cm-value"><strong>${nf.format(c[0][1])}</strong><small>Yanlış pozitif</small></div><span>İptal</span><div class="cm-value"><strong>${nf.format(c[1][0])}</strong><small>Yanlış negatif</small></div><div class="cm-value correct"><strong>${nf.format(c[1][1])}</strong><small>Doğru pozitif</small></div>`;
-  $('#recall-warning').textContent = `%50 eşiğinde gerçek iptallerin ${pct(m.recall_at_0_50)}’i yakalanıyor. ROC-AUC tek başına yeterli değildir: kaçırılan iptaller, olasılık kalibrasyonu ve otelin müdahale maliyetleri ayrıca değerlendirilmelidir. Test dönemi, eşik seçmek için kullanılmadı.`;
+  $('#recall-warning').textContent = `${reportThreshold} eşiğinde gerçek iptallerin ${pct(m.recall_at_0_50)}’i yakalanıyor. ROC-AUC tek başına yeterli değildir: kaçırılan iptaller, olasılık kalibrasyonu ve otelin müdahale maliyetleri ayrıca değerlendirilmelidir. Test dönemi, eşik seçmek için kullanılmadı.`;
 }
 $('#download-metrics').addEventListener('click', () => { if (report) download('HotelMind_Deney_Raporu.json', JSON.stringify(report, null, 2)); });
 
@@ -219,7 +234,7 @@ $('#csv-file').addEventListener('change', async event => {
     csvBookings = rows.map((row, i) => {
       try {
         if (row.length !== header.length) throw Error('Sütun sayısı başlıkla eşleşmiyor.');
-        const b = Object.fromEntries(header.map((f, j) => { if (!row[j].trim()) throw Error(`${f} alanı boş.`); return [f, numbers.includes(f) ? Number(row[j].trim()) : row[j].trim()]; }));
+        const b = Object.fromEntries(header.map((f, j) => { if (!row[j].trim()) throw Error(`${f} alanı boş.`); return [f, numbers.includes(f) ? parseCsvNumber(row[j].trim()) : row[j].trim()]; }));
         localValidate(b); return b;
       } catch (error) { throw Error(`Satır ${i + 2}: ${error.message}`); }
     });
@@ -248,11 +263,12 @@ async function start() {
     if (api) {
       const health = await jsonFetch('/health');
       if (!health.model_available) throw Error('Python model dosyası bulunamadı. Eğitim komutunu çalıştırın.');
+      applyContract(health);
     } else {
       worker = new Worker('/assets/analysis-worker.js', { type: 'module' });
       worker.onmessage = ({ data }) => { const item = pending.get(data.id); if (!item) return; pending.delete(data.id); data.error ? item.reject(Error(data.error)) : item.resolve(data.result); };
       worker.onerror = () => { for (const item of pending.values()) item.reject(Error('Model işlemcisi başlatılamadı. Sayfayı yenileyin.')); pending.clear(); };
-      await rpc('init');
+      applyContract(await rpc('init'));
     }
     ready = true; $('#engine-status').classList.add('ready'); $('#engine-status').innerHTML = `<i></i>${api ? 'Python API · bağlı' : 'Model tarayıcıda çalışıyor'}`;
     $('#analyze-button').disabled = false; $('#model-pill').textContent = names[report.selected_model];
