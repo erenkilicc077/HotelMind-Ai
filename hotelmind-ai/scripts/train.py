@@ -2,13 +2,13 @@
 import argparse
 import json
 
-from hotelmind.config import ARTIFACT_DIR
+from hotelmind.config import ARTIFACT_DIR, PROJECT_ROOT
 from hotelmind.training import train_and_evaluate
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", default="data/raw/hotel_bookings.csv")
+    parser.add_argument("--data", default=str(PROJECT_ROOT / "data" / "raw" / "hotel_bookings.csv"))
     parser.add_argument("--output-dir", default=str(ARTIFACT_DIR))
     args = parser.parse_args()
     report = train_and_evaluate(args.data, args.output_dir)

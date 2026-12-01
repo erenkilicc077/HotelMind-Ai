@@ -41,6 +41,26 @@ FEATURE_COLUMNS = NUMERIC_FEATURES + CATEGORICAL_FEATURES
 LOW_RISK_UPPER = 0.30
 HIGH_RISK_LOWER = 0.65
 CANCELLATION_DECISION_THRESHOLD = 0.50
+# Single source of truth: exported to model.json and /health for the dashboard.
+THRESHOLDS = {
+    "low_risk_upper": LOW_RISK_UPPER,
+    "high_risk_lower": HIGH_RISK_LOWER,
+    "decision": CANCELLATION_DECISION_THRESHOLD,
+}
+
+# Inclusive upper bounds for inputs. Generously above the source dataset maxima
+# (e.g. lead_time 737, adults 55, adr 5400) to reject only implausible values.
+NUMERIC_LIMITS = {
+    "lead_time": 1000,
+    "stays_in_weekend_nights": 30,
+    "stays_in_week_nights": 90,
+    "adults": 60,
+    "children": 20,
+    "babies": 20,
+    "previous_cancellations": 50,
+    "previous_bookings_not_canceled": 100,
+    "adr": 10000,
+}
 
 MODEL_VERSION = "0.2.0"
 CATEGORY_OPTIONS = {
@@ -49,7 +69,8 @@ CATEGORY_OPTIONS = {
     "meal": ["BB", "HB", "FB", "SC", "Undefined"],
     "market_segment": ["Online TA", "Offline TA/TO", "Direct", "Groups", "Corporate", "Complementary", "Aviation", "Undefined"],
     "distribution_channel": ["TA/TO", "Direct", "Corporate", "GDS", "Undefined"],
-    "reserved_room_type": list("ABCDEFGHLP"),
+    # "P" exists in the raw data only for rows excluded by cleaning, so the model never saw it.
+    "reserved_room_type": list("ABCDEFGHL"),
     "deposit_type": ["No Deposit", "Non Refund", "Refundable"],
     "customer_type": ["Transient", "Transient-Party", "Contract", "Group"],
 }

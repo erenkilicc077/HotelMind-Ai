@@ -2,7 +2,8 @@
 import json
 from pathlib import Path
 import numpy as np
-from .config import CATEGORICAL_FEATURES, NUMERIC_FEATURES, FEATURE_LABELS, CATEGORY_OPTIONS, MODEL_VERSION
+from .config import (CATEGORICAL_FEATURES, NUMERIC_FEATURES, FEATURE_LABELS, CATEGORY_OPTIONS, MODEL_VERSION,
+    NUMERIC_LIMITS, THRESHOLDS)
 from .explanation import encoded_groups
 
 
@@ -15,6 +16,7 @@ def export_browser_model(pipeline, output):
         'model_name': pipeline._hotelmind_name,
         'numeric_features': NUMERIC_FEATURES, 'categorical_features': CATEGORICAL_FEATURES,
         'feature_labels': FEATURE_LABELS, 'category_options': CATEGORY_OPTIONS,
+        'numeric_limits': NUMERIC_LIMITS, 'thresholds': THRESHOLDS,
         'encoded_groups': encoded_groups(pipeline),
         'preprocessor': {'medians': num.named_steps['imputer'].statistics_.tolist(),
             'means': num.named_steps['scaler'].mean_.tolist(), 'scales': num.named_steps['scaler'].scale_.tolist(),

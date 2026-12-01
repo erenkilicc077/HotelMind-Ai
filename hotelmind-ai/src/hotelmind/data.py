@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .config import CATEGORICAL_FEATURES, FEATURE_COLUMNS, NUMERIC_FEATURES, TARGET
+from .config import FEATURE_COLUMNS, NUMERIC_FEATURES, TARGET
 
 MONTH_LOOKUP = {month: index for index, month in enumerate(calendar.month_name) if month}
 
@@ -22,12 +22,9 @@ def load_training_data(path: str | Path) -> pd.DataFrame:
         raise ValueError(f"Missing required columns: {missing}")
 
     data = data.copy()
-    data.attrs["raw_rows"] = len(data)
     for column in NUMERIC_FEATURES:
         data[column] = pd.to_numeric(data[column], errors="coerce")
-    for column in CATEGORICAL_FEATURES:
-        # Impute missing categories inside each training fold, not across the dataset.
-        data[column] = data[column].where(data[column].notna(), float("nan"))
+    # Missing categories stay NaN; they are imputed inside each training fold, not across the dataset.
 
     data[TARGET] = pd.to_numeric(data[TARGET], errors="coerce")
     data = data.loc[data[TARGET].isin([0, 1])].copy()

@@ -1,0 +1,14 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.pytest_cache/
+
+# Local environments
+.venv/
+venv/
+
+# Generated locally
+data/demo/
+data/raw/*.download

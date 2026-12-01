@@ -2,7 +2,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, Field, ConfigDict, model_validator
-from .config import CATEGORY_OPTIONS, MODEL_VERSION
+from .config import CATEGORY_OPTIONS, MODEL_VERSION, NUMERIC_LIMITS as L
 
 EXAMPLE_BOOKING = {
     "hotel": "Resort Hotel", "arrival_date_month": "July", "meal": "BB",
@@ -24,15 +24,16 @@ class BookingFeatures(BaseModel):
     reserved_room_type: str = Field(min_length=1)
     deposit_type: str = Field(min_length=1)
     customer_type: str = Field(min_length=1)
-    lead_time: int = Field(ge=0)
-    stays_in_weekend_nights: int = Field(ge=0)
-    stays_in_week_nights: int = Field(ge=0)
-    adults: int = Field(ge=0)
-    children: int = Field(ge=0)
-    babies: int = Field(ge=0)
-    previous_cancellations: int = Field(ge=0)
-    previous_bookings_not_canceled: int = Field(ge=0)
-    adr: float = Field(ge=0, description="Average daily rate in the source dataset's currency")
+    # strict=True: reject strings ("130") and booleans (true) like the browser engine does.
+    lead_time: int = Field(ge=0, le=L["lead_time"], strict=True)
+    stays_in_weekend_nights: int = Field(ge=0, le=L["stays_in_weekend_nights"], strict=True)
+    stays_in_week_nights: int = Field(ge=0, le=L["stays_in_week_nights"], strict=True)
+    adults: int = Field(ge=0, le=L["adults"], strict=True)
+    children: int = Field(ge=0, le=L["children"], strict=True)
+    babies: int = Field(ge=0, le=L["babies"], strict=True)
+    previous_cancellations: int = Field(ge=0, le=L["previous_cancellations"], strict=True)
+    previous_bookings_not_canceled: int = Field(ge=0, le=L["previous_bookings_not_canceled"], strict=True)
+    adr: float = Field(ge=0, le=L["adr"], strict=True, description="Average daily rate in the source dataset's currency")
 
     @model_validator(mode="after")
     def validate_stay(self):

@@ -2,6 +2,9 @@
  * TreeSHAP path operations are adapted from SHAP (MIT); see THIRD_PARTY_NOTICES.md.
  */
 const sigmoid = z => 1 / (1 + Math.exp(-z));
+// Fallbacks only for model.json files exported before thresholds/limits were included.
+const DEFAULT_THRESHOLDS = { low_risk_upper: 0.30, high_risk_lower: 0.65, decision: 0.50 };
+export const thresholdsOf = model => ({ ...DEFAULT_THRESHOLDS, ...(model.thresholds || {}) });
 
 export function validateBooking(model, booking) {
   const expected = [...model.numeric_features, ...model.categorical_features];
@@ -10,6 +13,8 @@ export function validateBooking(model, booking) {
   for (const field of model.numeric_features) {
     if (typeof booking[field] !== 'number' || !Number.isFinite(booking[field]) || booking[field] < 0 || (field !== 'adr' && !Number.isInteger(booking[field])))
       throw Error(`${model.feature_labels[field]} için geçerli, negatif olmayan bir sayı girin.`);
+    const limit = model.numeric_limits?.[field];
+    if (limit !== undefined && booking[field] > limit) throw Error(`${model.feature_labels[field]} en fazla ${limit} olabilir.`);
   }
   for (const field of model.categorical_features)
     if (!model.category_options[field].includes(booking[field])) throw Error(`${model.feature_labels[field]} için geçerli bir seçenek seçin.`);
@@ -134,8 +139,8 @@ export function explainBooking(model, booking) {
 
 export function predictBooking(model, booking, includeExplanation = true) {
   validateBooking(model, booking);
-  const p = probability(model, booking);
-  return { cancellation_probability: Math.round(p * 1e6) / 1e6, predicted_cancellation: p >= .5,
-    risk_level: p < .3 ? 'Low' : p < .65 ? 'Medium' : 'High', model_version: model.model_version,
+  const p = probability(model, booking), t = thresholdsOf(model);
+  return { cancellation_probability: Math.round(p * 1e6) / 1e6, predicted_cancellation: p >= t.decision,
+    risk_level: p < t.low_risk_upper ? 'Low' : p < t.high_risk_lower ? 'Medium' : 'High', model_version: model.model_version,
     model_name: model.model_name, explanation: includeExplanation ? explainBooking(model, booking) : null };
 }

@@ -2,12 +2,13 @@
 import argparse
 from pathlib import Path
 
+from hotelmind.config import PROJECT_ROOT
 from hotelmind.demo import generate_demo_data
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--output", default="data/demo/demo_bookings.csv")
+    parser.add_argument("--output", default=str(PROJECT_ROOT / "data" / "demo" / "demo_bookings.csv"))
     parser.add_argument("--rows", type=int, default=1800)
     args = parser.parse_args()
     frame = generate_demo_data(Path(args.output), args.rows)

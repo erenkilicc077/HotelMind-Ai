@@ -14,7 +14,7 @@ from sklearn.calibration import calibration_curve
 from sklearn.metrics import (accuracy_score, average_precision_score, brier_score_loss,
     confusion_matrix, f1_score, precision_score, recall_score, roc_auc_score, roc_curve)
 from threadpoolctl import threadpool_limits
-from .config import CANCELLATION_DECISION_THRESHOLD, FEATURE_COLUMNS, MODEL_VERSION, TARGET
+from .config import CANCELLATION_DECISION_THRESHOLD, FEATURE_COLUMNS, MODEL_VERSION, TARGET, THRESHOLDS
 from .data import chronological_train_val_test_split, load_training_data
 from .modeling import make_model
 
@@ -81,6 +81,7 @@ def train_and_evaluate(dataset_path, output_dir, candidates=CANDIDATES):
         "validation_metrics": results, "training_seconds": timings, "training_warnings": fit_warnings,
         "selected_model": best, "holdout_test_metrics": compute_metrics(test[TARGET], probabilities),
         "selection_metric": "validation_average_precision", "decision_threshold": CANCELLATION_DECISION_THRESHOLD,
+        "risk_thresholds": THRESHOLDS,
         "split_method": "chronological_arrival_date_groups_approx_70_15_15" if "_arrival_date" in data else "demo_sequence_70_15_15",
         "feature_columns": FEATURE_COLUMNS,
         "versions": {"python": platform.python_version(), "sklearn": sklearn.__version__, "numpy": np.__version__, "pandas": pd.__version__},
@@ -100,7 +101,7 @@ def train_and_evaluate(dataset_path, output_dir, candidates=CANDIDATES):
     report["holdout_curves"] = {
         "roc": [[float(fpr[i]),float(tpr[i])] for i in ix],
         "calibration": [[float(a),float(b)] for a,b in zip(predicted,observed)],
-        "confusion_matrix": confusion_matrix(y, probabilities >= .5, labels=[0,1]).tolist(),
+        "confusion_matrix": confusion_matrix(y, probabilities >= CANCELLATION_DECISION_THRESHOLD, labels=[0,1]).tolist(),
     }
     (out / "metrics.json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     if "_arrival_date" in data:
